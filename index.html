@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Daftar Hadir Siswa - Kesiswaan Pro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap');
+        
+        body { background: #f8fafc; font-family: 'Inter', sans-serif; color: #1e293b; }
+
+        @media print {
+            @page { 
+                size: landscape; 
+                margin: 1cm; 
+            }
+            body { background: white !important; padding: 0 !important; }
+            .no-print { display: none !important; }
+            #main-container { box-shadow: none !important; border: none !important; width: 100% !important; max-width: none !important; padding: 0 !important; }
+            
+            .show-in-print { display: flex !important; }
+            
+            table { 
+                border: 1.5px solid black !important; 
+                width: 100% !important; 
+                border-collapse: collapse; 
+            }
+            th, td { 
+                border: 1px solid black !important; 
+                color: black !important; 
+                padding: 4px 2px !important; 
+                font-size: 9px !important;
+            }
+            .nama-siswa-cell {
+                min-width: 200px !important;
+                text-align: left !important;
+            }
+            
+            select { display: none !important; }
+            .print-val { display: block !important; text-align: center; font-weight: bold; }
+        }
+
+        .modal { 
+            display: none; 
+            position: fixed; 
+            z-index: 100; 
+            left: 0; 
+            top: 0; 
+            width: 100%; 
+            height: 100%; 
+            background-color: rgba(15, 23, 42, 0.6); 
+            backdrop-filter: blur(4px); 
+        }
+
+        .absensi-select { appearance: none; cursor: pointer; text-align: center; font-weight: bold; width: 100%; height: 24px; border: none; font-size: 10px; transition: all 0.2s; }
+        .cell-h { background-color: #dcfce7; color: #166534; } 
+        .cell-s { background-color: #fef9c3; color: #854d0e; } 
+        .cell-i { background-color: #dbeafe; color: #1e40af; } 
+        .cell-a { background-color: #fee2e2; color: #991b1b; } 
+
+        .btn-hadir-semua { cursor: pointer; display: flex; align-items: center; justify-content: center; margin: 2px auto; width: 16px; height: 16px; background: #4f46e5; color: white; border-radius: 4px; font-size: 9px; border: none; }
+        .ttd-img { max-height: 70px; width: auto; object-fit: contain; margin: 2px auto; }
+        .ttd-section { display: flex; justify-content: space-between; align-items: flex-start; margin-top: 20px; width: 100%; }
+        .ttd-box { width: 250px; text-align: center; font-size: 11px; }
+        
+        .menu-input {
+            background: rgba(255, 255, 255, 0.9);
+            border: 1px solid #e2e8f0;
+            padding: 0.4rem 0.8rem;
+            border-radius: 0.5rem;
+            font-weight: 600;
+            font-size: 0.8rem;
+            color: #4f46e5;
+        }
+
+        .print-val { display: none; }
+
+        #tab-container::-webkit-scrollbar { height: 4px; }
+        #tab-container::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+    </style>
+</head>
+<body class="p-4 md:p-6">
+
+    <!-- MENU BAR -->
+    <div class="no-print max-w-7xl mx-auto mb-4 bg-slate-900 text-white p-3 rounded-xl shadow-lg flex flex-wrap items-center gap-4">
+        <div class="flex items-center gap-2">
+            <span class="text-[10px] font-bold uppercase text-slate-400">Kelas:</span>
+            <input type="text" id="menu-edit-kelas" oninput="updateNamaKelasDirect(this.value)" class="menu-input w-32" placeholder="XI RPL 1">
+        </div>
+        <div class="flex items-center gap-2 border-l border-slate-700 pl-4">
+            <span class="text-[10px] font-bold uppercase text-slate-400">Mapel:</span>
+            <input type="text" id="menu-edit-mapel" oninput="updateMapelDirect(this.value)" class="menu-input w-48" placeholder="Nama Mapel">
+        </div>
+        <div class="ml-auto flex gap-2">
+             <span class="text-[10px] text-slate-400 self-center hidden md:block">Penyimpanan Otomatis Aktif</span>
+        </div>
+    </div>
+
+    <div id="main-container" class="max-w-7xl mx-auto bg-white p-6 rounded-2xl shadow-xl border border-slate-200">
+        
+        <!-- Tab Navigasi -->
+        <div class="no-print mb-4 border-b border-slate-100 flex items-center justify-between overflow-x-hidden">
+            <div id="tab-container" class="flex gap-1 overflow-x-auto pb-1 scroll-smooth"></div>
+            <button onclick="bukaModalKelas()" class="ml-4 text-indigo-600 hover:text-indigo-800 font-bold text-xs whitespace-nowrap p-2 bg-indigo-50 rounded-lg">+ Kelas</button>
+        </div>
+
+        <!-- Toolbar Utama -->
+        <div class="flex flex-col gap-4 mb-6 no-print bg-slate-50 p-4 rounded-xl border border-slate-200">
+            <div class="flex flex-wrap items-center justify-between gap-4">
+                <div class="flex items-center gap-2 bg-white border p-1 rounded-lg shadow-sm">
+                    <button onclick="changeMonth(-1)" class="w-8 h-8 flex items-center justify-center hover:bg-slate-100 rounded">◀</button>
+                    <select id="select-bulan" onchange="updateCalendarConfig()" class="bg-transparent font-bold text-xs outline-none">
+                        <option value="0">Januari</option><option value="1">Februari</option><option value="2">Maret</option>
+                        <option value="3">April</option><option value="4">Mei</option><option value="5">Juni</option>
+                        <option value="6">Juli</option><option value="7">Agustus</option><option value="8">September</option>
+                        <option value="9">Oktober</option><option value="10">November</option><option value="11">Desember</option>
+                    </select>
+                    <input type="number" id="select-tahun" onchange="updateCalendarConfig()" class="bg-transparent w-14 text-center font-bold text-xs outline-none" value="2026">
+                    <button onclick="changeMonth(1)" class="w-8 h-8 flex items-center justify-center hover:bg-slate-100 rounded">▶</button>
+                </div>
+
+                <div class="flex flex-wrap gap-2">
+                    <button onclick="bukaModalEditTTD('kiri')" class="bg-white border text-slate-700 px-3 py-2 rounded-lg text-[10px] font-bold hover:bg-slate-50">🖊️ TTD Kiri</button>
+                    <button onclick="bukaModalEditTTD('kanan')" class="bg-white border text-slate-700 px-3 py-2 rounded-lg text-[10px] font-bold hover:bg-slate-50">🖊️ TTD Kanan</button>
+                    <button onclick="bukaModalImport()" class="bg-emerald-600 text-white px-3 py-2 rounded-lg text-[10px] font-bold hover:bg-emerald-700">📥 Impor Siswa</button>
+                    <button onclick="bukaModalRekap()" class="bg-indigo-600 text-white px-3 py-2 rounded-lg text-[10px] font-bold hover:bg-indigo-700">📊 Rekap Semester</button>
+                    <button onclick="window.print()" class="bg-slate-800 text-white px-3 py-2 rounded-lg text-[10px] font-bold hover:bg-slate-900">🖨️ Cetak Presensi</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="printable-area">
+            <!-- Header Dokumen Utama -->
+            <div class="flex items-center justify-between mb-4 pb-4 border-b-2 border-slate-800">
+                <div class="w-16 h-16 bg-slate-50 rounded flex items-center justify-center cursor-pointer border-dashed border-2 border-slate-200" onclick="document.getElementById('upload-logo').click()">
+                    <img id="logo-img" src="" class="max-w-full max-h-full object-contain hidden">
+                    <span id="logo-text" class="text-[8px] text-slate-400 text-center">Ganti Logo</span>
+                    <input type="file" id="upload-logo" accept="image/*" class="hidden" onchange="prosesUploadLogo(this)">
+                </div>
+                
+                <div class="text-center flex-grow px-4">
+                    <h1 class="text-lg font-black uppercase tracking-widest leading-none">Daftar Hadir Siswa</h1>
+                    <input type="text" id="header-sekolah" oninput="updateHeader('namaSekolah', this.value)" class="w-full text-center border-none bg-transparent text-sm font-bold uppercase outline-none" placeholder="SMK NEGERI 1 BATANGHARI">
+                    <p id="label-bulan-tahun" class="text-[11px] font-bold text-indigo-600 uppercase"></p>
+                </div>
+
+                <div class="text-right text-[10px] leading-tight">
+                    <p>KELAS: <span id="span-nama-kelas" class="font-black"></span></p>
+                    <p>MAPEL: <span id="span-nama-mapel" class="font-black uppercase"></span></p>
+                </div>
+            </div>
+
+            <!-- Tabel Absensi -->
+            <div class="overflow-x-auto">
+                <table id="main-absensi-table" class="w-full border-collapse">
+                    <thead>
+                        <tr class="bg-slate-800 text-white">
+                            <th class="border border-slate-700 p-2 text-[9px]" rowspan="2">NO</th>
+                            <th class="border border-slate-700 p-2 text-left nama-siswa-cell text-[9px]" rowspan="2">NAMA SISWA</th>
+                            <th id="th-bulan-label" class="border border-slate-700 p-1 text-center uppercase text-[9px]" colspan="31">TANGGAL</th>
+                            <th class="border border-slate-700 p-1 text-center text-[9px]" colspan="4">REKAP</th>
+                        </tr>
+                        <tr id="header-tanggal" class="bg-slate-100 text-slate-800"></tr>
+                    </thead>
+                    <tbody id="siswa-body"></tbody>
+                </table>
+            </div>
+
+            <div id="ttd-main-presensi" class="ttd-section hidden show-in-print">
+            </div>
+        </div>
+    </div>
+
+    <!-- Modals -->
+    <div id="modalRekap" class="modal items-center justify-center p-4">
+        <div class="bg-white p-6 rounded-2xl shadow-2xl w-full max-w-5xl relative max-h-[90vh] flex flex-col">
+            <div class="flex justify-between items-center mb-4 border-b pb-4 no-print">
+                <h3 class="font-black text-sm uppercase text-slate-800">Rekapitulasi Kehadiran</h3>
+                <div class="flex gap-2">
+                    <select id="tipe-rekap" onchange="generateRekap()" class="border p-2 rounded font-bold text-[10px] bg-slate-50 outline-none">
+                        <option value="bulanan">Bulan Ini</option>
+                        <option value="semester_ganjil" selected>Semester Ganjil (Jul-Des)</option>
+                        <option value="semester_genap">Semester Genap (Jan-Jun)</option>
+                    </select>
+                    <button onclick="printRekapPDF()" class="bg-indigo-600 text-white px-4 py-2 rounded text-[10px] font-bold uppercase shadow hover:bg-indigo-700">🖨️ Cetak Rekap</button>
+                    <button onclick="exportToExcel()" class="bg-emerald-600 text-white px-4 py-2 rounded text-[10px] font-bold uppercase shadow hover:bg-emerald-700">💹 Excel</button>
+                    <button onclick="tutupModal('modalRekap')" class="bg-slate-100 text-slate-600 px-4 py-2 rounded text-[10px] font-bold uppercase hover:bg-slate-200">Tutup</button>
+                </div>
+            </div>
+            
+            <div id="rekap-print-area" class="overflow-y-auto flex-grow p-4 bg-white">
+                <div id="rekap-content"></div>
+                <div id="ttd-rekap-copy" class="hidden show-in-print"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="modalEditTTD" class="modal items-center justify-center p-4">
+        <div class="bg-white p-6 rounded-xl w-full max-w-sm shadow-2xl border">
+            <h3 class="font-bold mb-4 uppercase text-sm border-b pb-2">Edit Tanda Tangan</h3>
+            <input type="hidden" id="edit-ttd-side">
+            <div class="space-y-3 text-[11px]">
+                <div id="group-lokasi-kanan" class="hidden"><label class="font-bold text-slate-500">KOTA/LOKASI</label><input type="text" id="edit-ttd-kota" class="w-full border p-2 rounded outline-indigo-500"></div>
+                <div><label class="font-bold text-slate-500">JABATAN</label><input type="text" id="edit-ttd-jabatan" class="w-full border p-2 rounded outline-indigo-500"></div>
+                <div><label class="font-bold text-slate-500">NAMA LENGKAP</label><input type="text" id="edit-ttd-nama" class="w-full border p-2 rounded outline-indigo-500"></div>
+                <div><label class="font-bold text-slate-500">NIP/IDENTITAS</label><input type="text" id="edit-ttd-nip" class="w-full border p-2 rounded outline-indigo-500"></div>
+                <div><label class="font-bold text-slate-500">UNGGAH TANDA TANGAN (PNG/JPG)</label><input type="file" id="upload-ttd-file" accept="image/*" class="w-full text-[10px]" onchange="prosesUploadTTD(this)"></div>
+            </div>
+            <div class="mt-6 flex gap-2">
+                <button onclick="simpanEditTTD()" class="flex-grow bg-indigo-600 text-white py-2 rounded font-bold uppercase text-[10px]">Simpan Perubahan</button>
+                <button onclick="tutupModal('modalEditTTD')" class="bg-slate-100 text-slate-500 px-4 py-2 rounded uppercase text-[10px]">Batal</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="modalKelas" class="modal items-center justify-center p-4">
+        <div class="bg-white p-6 rounded-xl w-full max-w-xs shadow-2xl">
+            <h3 class="font-bold mb-4 uppercase text-sm text-center">Tambah Kelas Baru</h3>
+            <input type="text" id="new-kelas-name" class="w-full border p-2 rounded mb-4 uppercase text-sm outline-indigo-500 text-center" placeholder="CONTOH: XI RPL 1">
+            <div class="flex gap-2">
+                <button onclick="simpanKelas()" class="w-full bg-indigo-600 text-white py-2 rounded font-bold uppercase text-[10px]">Tambah</button>
+                <button onclick="tutupModal('modalKelas')" class="w-full bg-slate-100 py-2 rounded uppercase text-[10px] text-slate-500">Batal</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="modalImport" class="modal items-center justify-center p-4">
+        <div class="bg-white p-6 rounded-xl w-full max-w-md shadow-2xl">
+            <h3 class="font-bold mb-2 uppercase text-sm">Impor Daftar Siswa</h3>
+            <p class="text-[10px] text-slate-500 mb-4 italic leading-tight">*Masukkan satu nama per baris. Nama akan dikonversi ke HURUF KAPITAL secara otomatis.</p>
+            <textarea id="import-area" class="w-full h-48 border rounded p-3 text-xs outline-indigo-500" placeholder="Ahmad Subarjo&#10;Budi Cahyono&#10;..."></textarea>
+            <button onclick="prosesImportSiswa()" class="w-full py-3 bg-emerald-600 text-white rounded mt-4 font-bold uppercase text-[10px] shadow-lg">Lakukan Impor Data</button>
+        </div>
+    </div>
+
+    <script>
+        const STORAGE_KEY = 'absensi_kesiswaan_pro_v25';
+        let appState = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {
+            activeKelasIdx: 0,
+            currentMonth: new Date().getMonth(),
+            currentYear: new Date().getFullYear(),
+            signData: {
+                jabatanKiri: "Mengetahui, Kepala Sekolah", namaKiri: "NAMA KEPALA, S.Pd", nipKiri: "NIP. 1900000", signImgKiri: "",
+                jabatanKanan: "Guru Mata Pelajaran", namaKanan: "NAMA GURU, S.Pd", nipKanan: "NIP. 1900000", signImgKanan: "",
+                kotaKanan: "Muara Bulian"
+            },
+            headerData: { namaSekolah: "SMK NEGERI 1 BATANGHARI", logoData: "", mapel: "MATEMATIKA" },
+            daftarKelas: [{ nama: "XI RPL 1", siswa: [] }]
+        };
+
+        const MONTHS = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+
+        function initApp() { renderApp(); }
+
+        function renderApp() {
+            renderTabs();
+            syncTTD();
+            const currentKelas = appState.daftarKelas[appState.activeKelasIdx] || appState.daftarKelas[0];
+            
+            document.getElementById('menu-edit-kelas').value = currentKelas.nama;
+            document.getElementById('menu-edit-mapel').value = appState.headerData.mapel;
+            document.getElementById('select-bulan').value = appState.currentMonth;
+            document.getElementById('select-tahun').value = appState.currentYear;
+            document.getElementById('label-bulan-tahun').innerText = `${MONTHS[appState.currentMonth]} ${appState.currentYear}`;
+            document.getElementById('header-sekolah').value = appState.headerData.namaSekolah;
+            document.getElementById('span-nama-mapel').innerText = appState.headerData.mapel;
+            document.getElementById('span-nama-kelas').innerText = currentKelas.nama;
+
+            if(appState.headerData.logoData) {
+                const img = document.getElementById('logo-img');
+                img.src = appState.headerData.logoData;
+                img.classList.remove('hidden');
+                document.getElementById('logo-text').classList.add('hidden');
+            }
+
+            const daysInMonth = new Date(appState.currentYear, appState.currentMonth + 1, 0).getDate();
+            const headerTanggal = document.getElementById('header-tanggal');
+            document.getElementById('th-bulan-label').colSpan = daysInMonth;
+            headerTanggal.innerHTML = '';
+
+            for (let d = 1; d <= daysInMonth; d++) {
+                const th = document.createElement('th');
+                th.className = "border border-slate-300 p-1 text-[8px] bg-white min-w-[18px]";
+                th.innerHTML = `${d}<br><button onclick="hadirkanSemua(${d})" class="btn-hadir-semua no-print">✓</button>`;
+                headerTanggal.appendChild(th);
+            }
+            ['H', 'S', 'I', 'A'].forEach(h => {
+                const th = document.createElement('th'); 
+                th.className = `border border-slate-300 bg-slate-100 w-5 text-[8px] font-bold ${h === 'A' ? 'text-red-600' : ''}`; 
+                th.innerText = h;
+                headerTanggal.appendChild(th);
+            });
+
+            const tbody = document.getElementById('siswa-body');
+            tbody.innerHTML = '';
+            
+            currentKelas.siswa.forEach((siswa, sIdx) => {
+                const tr = document.createElement('tr');
+                const rekap = hitungRekapRange(siswa, 1, daysInMonth, appState.currentMonth, appState.currentYear);
+                
+                let cells = `<td class="border border-slate-300 p-1 text-center text-slate-400 text-[9px]">${sIdx + 1}</td>
+                             <td class="border border-slate-300 p-1 font-bold uppercase relative group nama-siswa-cell text-[9px]">
+                                ${siswa.nama} 
+                                <button onclick="hapusSiswa(${sIdx})" class="no-print absolute right-1 top-1 text-red-300 hidden group-hover:block hover:text-red-600">✕</button>
+                             </td>`;
+
+                for (let d = 1; d <= daysInMonth; d++) {
+                    const key = `${appState.currentYear}-${appState.currentMonth+1}-${d}`;
+                    const val = siswa.dataAbsen[key] || '';
+                    const bg = val==='H'?'cell-h':val==='S'?'cell-s':val==='I'?'cell-i':val==='A'?'cell-a':'';
+                    cells += `<td class="border border-slate-300 p-0 text-center">
+                                <span class="print-val">${val}</span>
+                                <select onchange="updateAbsen(${sIdx}, ${d}, this.value)" class="absensi-select ${bg}">
+                                    <option value=""></option>
+                                    <option value="H" ${val==='H'?'selected':''}>H</option>
+                                    <option value="S" ${val==='S'?'selected':''}>S</option>
+                                    <option value="I" ${val==='I'?'selected':''}>I</option>
+                                    <option value="A" ${val==='A'?'selected':''}>A</option>
+                                </select>
+                              </td>`;
+                }
+                cells += `<td class="border border-slate-300 text-center font-bold text-green-700 bg-slate-50 text-[9px]">${rekap.H||'-'}</td>
+                          <td class="border border-slate-300 text-center font-bold text-yellow-700 bg-slate-50 text-[9px]">${rekap.S||'-'}</td>
+                          <td class="border border-slate-300 text-center font-bold text-blue-700 bg-slate-50 text-[9px]">${rekap.I||'-'}</td>
+                          <td class="border border-slate-300 text-center font-bold text-red-700 bg-slate-50 text-[9px]">${rekap.A||'-'}</td>`;
+                tr.innerHTML = cells;
+                tbody.appendChild(tr);
+            });
+            saveData();
+        }
+
+        function hitungRekapRange(siswa, startDay, endDay, month, year) {
+            const r = {H:0,S:0,I:0,A:0};
+            const start = new Date(year, month, startDay);
+            const end = new Date(year, month, endDay);
+            for (const key in siswa.dataAbsen) {
+                const [y, m, d] = key.split('-').map(Number);
+                const current = new Date(y, m-1, d);
+                if (current >= start && current <= end) {
+                    const val = siswa.dataAbsen[key];
+                    if (val && r.hasOwnProperty(val)) r[val]++;
+                }
+            }
+            return r;
+        }
+
+        function generateRekap() {
+            const type = document.getElementById('tipe-rekap').value;
+            const k = appState.daftarKelas[appState.activeKelasIdx];
+            let startMonth, endMonth, periodText;
+
+            if (type === 'bulanan') {
+                startMonth = appState.currentMonth; endMonth = appState.currentMonth;
+                periodText = `${MONTHS[appState.currentMonth].toUpperCase()} ${appState.currentYear}`;
+            } else if (type === 'semester_ganjil') {
+                startMonth = 6; endMonth = 11;
+                periodText = `SEMESTER GANJIL ${appState.currentYear}/${appState.currentYear + 1}`;
+            } else {
+                startMonth = 0; endMonth = 5;
+                periodText = `SEMESTER GENAP ${appState.currentYear-1}/${appState.currentYear}`;
+            }
+
+            let html = `
+            <div class="mb-4" style="display: grid; grid-template-columns: 80px 1fr 80px; align-items: center; border-bottom: 2px solid black; padding-bottom: 10px;">
+                <div style="text-align: left;">
+                    ${appState.headerData.logoData ? `<img src="${appState.headerData.logoData}" style="max-height: 60px; width: auto;">` : '<div style="width: 60px; height: 60px; background: #eee; border: 1px dashed #ccc;"></div>'}
+                </div>
+                <div style="text-align: center;">
+                    <h1 class="text-sm font-bold uppercase" style="margin: 0; line-height: 1;">DAFTAR HADIR SISWA</h1>
+                    <h2 class="text-lg font-black uppercase tracking-wider" style="margin: 0;">${appState.headerData.namaSekolah}</h2>
+                    <p style="font-size: 9px; font-weight: bold; margin: 2px 0;">PERIODE: ${periodText}</p>
+                </div>
+                <div></div>
+            </div>
+            
+            <div style="display: flex; justify-content: space-between; font-size: 10px; font-weight: bold; text-transform: uppercase; margin-bottom: 8px;">
+                <span>KELAS: ${k.nama}</span>
+                <span>MAPEL: ${appState.headerData.mapel}</span>
+            </div>
+
+            <table class="w-full border-collapse border-2 border-slate-900 text-[10px]">
+                <tr class="bg-slate-200 font-black">
+                    <th class="border border-slate-900 p-2 text-center w-8">NO</th>
+                    <th class="border border-slate-900 p-2 text-left">NAMA LENGKAP SISWA</th>
+                    <th class="border border-slate-900 p-2 text-center w-10">H</th>
+                    <th class="border border-slate-900 p-2 text-center w-10">S</th>
+                    <th class="border border-slate-900 p-2 text-center w-10">I</th>
+                    <th class="border border-slate-900 p-2 text-center w-10">A</th>
+                    <th class="border border-slate-900 p-2 text-center w-24">TOTAL ALFA</th>
+                    <th class="border border-slate-900 p-2 text-center w-32">PRESENTASE HADIR</th>
+                </tr>`;
+            
+            k.siswa.forEach((s, i) => {
+                let totalR = {H:0, S:0, I:0, A:0};
+                for(let m = startMonth; m <= endMonth; m++) {
+                    const r = hitungRekapRange(s, 1, 31, m, appState.currentYear);
+                    totalR.H += r.H; totalR.S += r.S; totalR.I += r.I; totalR.A += r.A;
+                }
+                const totalPertemuan = totalR.H + totalR.S + totalR.I + totalR.A;
+                const persen = totalPertemuan > 0 ? ((totalR.H / totalPertemuan) * 100).toFixed(1) + '%' : '0%';
+                html += `<tr>
+                    <td class="border border-slate-900 p-2 text-center font-bold text-slate-500">${i+1}</td>
+                    <td class="border border-slate-900 p-2 font-black uppercase text-left">${s.nama}</td>
+                    <td class="border border-slate-900 p-2 text-center font-bold">${totalR.H||'-'}</td>
+                    <td class="border border-slate-900 p-2 text-center font-bold">${totalR.S||'-'}</td>
+                    <td class="border border-slate-900 p-2 text-center font-bold">${totalR.I||'-'}</td>
+                    <td class="border border-slate-900 p-2 text-center font-bold">${totalR.A||'-'}</td>
+                    <td class="border border-slate-900 p-2 text-center font-black">${totalR.A || '-'}</td>
+                    <td class="border border-slate-900 p-2 text-center font-bold">${persen}</td>
+                </tr>`;
+            });
+            html += `</table>`;
+            document.getElementById('rekap-content').innerHTML = html;
+            document.getElementById('ttd-rekap-copy').innerHTML = generateTTDSection();
+        }
+
+        function generateTTDSection() {
+            const sd = appState.signData;
+            const fullDate = `${MONTHS[appState.currentMonth]} ${appState.currentYear}`;
+            return `
+            <div class="ttd-section" style="display: flex !important; justify-content: space-between !important; width: 100% !important; margin-top: 30px !important;">
+                <div class="ttd-box" style="text-align: center !important; width: 250px !important;">
+                    <p class="font-bold" style="margin: 0;">${sd.jabatanKiri}</p>
+                    <div style="height: 70px; display: flex; align-items: center; justify-content: center;">
+                        ${sd.signImgKiri ? `<img src="${sd.signImgKiri}" style="max-height: 70px; width: auto;">` : ''}
+                    </div>
+                    <p class="font-black underline uppercase" style="margin: 0; margin-top: 5px;">${sd.namaKiri}</p>
+                    <p class="text-[9px]" style="margin: 0;">${sd.nipKiri}</p>
+                </div>
+                <div class="ttd-box" style="text-align: center !important; width: 250px !important;">
+                    <p style="margin: 0;">${sd.kotaKanan}, ${fullDate}</p>
+                    <p class="font-bold" style="margin: 0;">${sd.jabatanKanan}</p>
+                    <div style="height: 70px; display: flex; align-items: center; justify-content: center;">
+                        ${sd.signImgKanan ? `<img src="${sd.signImgKanan}" style="max-height: 70px; width: auto;">` : ''}
+                    </div>
+                    <p class="font-black underline uppercase" style="margin: 0; margin-top: 5px;">${sd.namaKanan}</p>
+                    <p class="text-[9px]" style="margin: 0;">${sd.nipKanan}</p>
+                </div>
+            </div>`;
+        }
+
+        function syncTTD() { document.getElementById('ttd-main-presensi').innerHTML = generateTTDSection(); }
+
+        function printRekapPDF() {
+            const printContent = document.getElementById('rekap-print-area').innerHTML;
+            const win = window.open('', '', 'height=700,width=1000');
+            win.document.write('<html><head><title>Cetak Rekap</title>');
+            win.document.write('<style>');
+            win.document.write('@media print { @page { size: landscape; margin: 1cm; } }');
+            win.document.write('body { font-family: sans-serif; padding: 20px; }');
+            win.document.write('table { width: 100%; border-collapse: collapse; border: 2px solid black; }');
+            win.document.write('th, td { border: 1px solid black; padding: 6px; font-size: 10px; text-align: center; }');
+            win.document.write('.text-left { text-align: left !important; }');
+            win.document.write('.font-black { font-weight: 900; }');
+            win.document.write('.font-bold { font-weight: 700; }');
+            win.document.write('.uppercase { text-transform: uppercase; }');
+            win.document.write('.mb-4 { margin-bottom: 1rem; }');
+            win.document.write('.text-lg { font-size: 1.125rem; }');
+            win.document.write('.text-sm { font-size: 0.875rem; }');
+            win.document.write('</style></head><body>');
+            win.document.write(printContent);
+            win.document.write('</body></html>');
+            win.document.close();
+            win.focus();
+            setTimeout(() => { win.print(); win.close(); }, 500);
+        }
+
+        function updateNamaKelasDirect(val) { appState.daftarKelas[appState.activeKelasIdx].nama = val.toUpperCase(); renderApp(); }
+        function updateMapelDirect(val) { appState.headerData.mapel = val.toUpperCase(); renderApp(); }
+        
+        function renderTabs() {
+            const container = document.getElementById('tab-container');
+            container.innerHTML = '';
+            appState.daftarKelas.forEach((kelas, idx) => {
+                const wrapper = document.createElement('div');
+                wrapper.className = `flex items-center group transition-all rounded-t-lg border-t border-x ${appState.activeKelasIdx === idx ? 'bg-white border-slate-200 shadow-sm' : 'bg-slate-100 border-transparent hover:bg-slate-200'}`;
+                
+                const btn = document.createElement('button');
+                btn.className = `px-3 py-1.5 text-[10px] font-bold ${appState.activeKelasIdx === idx ? 'text-indigo-700' : 'text-slate-500'} whitespace-nowrap`;
+                btn.innerText = kelas.nama;
+                btn.onclick = () => { appState.activeKelasIdx = idx; renderApp(); };
+                
+                const delBtn = document.createElement('button');
+                delBtn.className = `pr-2 text-slate-400 hover:text-red-600 text-[10px] font-bold transition-opacity ${appState.activeKelasIdx === idx ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`;
+                delBtn.innerHTML = '✕';
+                delBtn.onclick = (e) => { e.stopPropagation(); hapusKelas(idx); };
+
+                wrapper.appendChild(btn);
+                wrapper.appendChild(delBtn);
+                container.appendChild(wrapper);
+            });
+        }
+
+        function hapusKelas(idx) {
+            if (appState.daftarKelas.length <= 1) { alert("Minimal harus ada satu kelas."); return; }
+            if (confirm(`Hapus kelas "${appState.daftarKelas[idx].nama}"?`)) {
+                appState.daftarKelas.splice(idx, 1);
+                if (appState.activeKelasIdx >= appState.daftarKelas.length) appState.activeKelasIdx = appState.daftarKelas.length - 1;
+                renderApp();
+            }
+        }
+
+        function bukaModalRekap() { document.getElementById('modalRekap').style.display='flex'; generateRekap(); }
+        function bukaModalEditTTD(side) {
+            const sd = appState.signData;
+            document.getElementById('edit-ttd-side').value = side;
+            document.getElementById('group-lokasi-kanan').classList.toggle('hidden', side === 'kiri');
+            if (side === 'kiri') {
+                document.getElementById('edit-ttd-jabatan').value = sd.jabatanKiri;
+                document.getElementById('edit-ttd-nama').value = sd.namaKiri;
+                document.getElementById('edit-ttd-nip').value = sd.nipKiri;
+            } else {
+                document.getElementById('edit-ttd-kota').value = sd.kotaKanan;
+                document.getElementById('edit-ttd-jabatan').value = sd.jabatanKanan;
+                document.getElementById('edit-ttd-nama').value = sd.namaKanan;
+                document.getElementById('edit-ttd-nip').value = sd.nipKanan;
+            }
+            document.getElementById('modalEditTTD').style.display = 'flex';
+        }
+        function simpanEditTTD() {
+            const side = document.getElementById('edit-ttd-side').value;
+            if (side === 'kiri') {
+                appState.signData.jabatanKiri = document.getElementById('edit-ttd-jabatan').value;
+                appState.signData.namaKiri = document.getElementById('edit-ttd-nama').value;
+                appState.signData.nipKiri = document.getElementById('edit-ttd-nip').value;
+            } else {
+                appState.signData.kotaKanan = document.getElementById('edit-ttd-kota').value;
+                appState.signData.jabatanKanan = document.getElementById('edit-ttd-jabatan').value;
+                appState.signData.namaKanan = document.getElementById('edit-ttd-nama').value;
+                appState.signData.nipKanan = document.getElementById('edit-ttd-nip').value;
+            }
+            saveData(); syncTTD(); tutupModal('modalEditTTD'); renderApp();
+        }
+        function prosesUploadTTD(input) {
+            if (input.files && input.files[0]) {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    if (document.getElementById('edit-ttd-side').value === 'kiri') appState.signData.signImgKiri = e.target.result;
+                    else appState.signData.signImgKanan = e.target.result;
+                    saveData();
+                };
+                reader.readAsDataURL(input.files[0]);
+            }
+        }
+        function simpanKelas() {
+            const name = document.getElementById('new-kelas-name').value.trim().toUpperCase();
+            if (!name) return;
+            appState.daftarKelas.push({ nama: name, siswa: [] });
+            appState.activeKelasIdx = appState.daftarKelas.length - 1;
+            tutupModal('modalKelas'); renderApp();
+        }
+        function updateAbsen(sI, d, v) { 
+            const key = `${appState.currentYear}-${appState.currentMonth+1}-${d}`;
+            appState.daftarKelas[appState.activeKelasIdx].siswa[sI].dataAbsen[key] = v; 
+            renderApp(); 
+        }
+        function hadirkanSemua(d) { 
+            const key = `${appState.currentYear}-${appState.currentMonth+1}-${d}`;
+            appState.daftarKelas[appState.activeKelasIdx].siswa.forEach(s => s.dataAbsen[key] = 'H'); 
+            renderApp(); 
+        }
+        function updateHeader(f, v) { appState.headerData[f] = v; saveData(); }
+        function changeMonth(s) { 
+            appState.currentMonth += s; 
+            if(appState.currentMonth>11){appState.currentMonth=0;appState.currentYear++} 
+            if(appState.currentMonth<0){appState.currentMonth=11;appState.currentYear--} 
+            renderApp(); 
+        }
+        function updateCalendarConfig() { 
+            appState.currentMonth = parseInt(document.getElementById('select-bulan').value); 
+            appState.currentYear = parseInt(document.getElementById('select-tahun').value); 
+            renderApp(); 
+        }
+        function prosesUploadLogo(i) { 
+            if(i.files[0]) { 
+                const r = new FileReader(); 
+                r.onload = (e) => { appState.headerData.logoData=e.target.result; renderApp(); }; 
+                r.readAsDataURL(i.files[0]); 
+            } 
+        }
+        function hapusSiswa(i) { 
+            if(confirm('Hapus siswa ini?')) { 
+                appState.daftarKelas[appState.activeKelasIdx].siswa.splice(i, 1); 
+                renderApp(); 
+            } 
+        }
+        function bukaModalKelas() { document.getElementById('new-kelas-name').value=''; document.getElementById('modalKelas').style.display='flex'; }
+        function bukaModalImport() { document.getElementById('modalImport').style.display='flex'; }
+        function prosesImportSiswa() {
+            const raw = document.getElementById('import-area').value.split('\n');
+            raw.forEach(line => {
+                const name = line.trim().toUpperCase();
+                if(name) appState.daftarKelas[appState.activeKelasIdx].siswa.push({ nama: name, dataAbsen: {} });
+            });
+            document.getElementById('import-area').value = '';
+            tutupModal('modalImport'); renderApp();
+        }
+        function exportToExcel() {
+            const table = document.querySelector('#rekap-content table');
+            if(!table) return;
+            const wb = XLSX.utils.table_to_book(table, { sheet: "Rekap" });
+            XLSX.writeFile(wb, `Rekap_${appState.daftarKelas[appState.activeKelasIdx].nama}.xlsx`);
+        }
+        function saveData() { localStorage.setItem(STORAGE_KEY, JSON.stringify(appState)); }
+        function tutupModal(id) { document.getElementById(id).style.display='none'; }
+        
+        window.onload = initApp;
+    </script>
+</body>
+</html>
